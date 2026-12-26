@@ -763,7 +763,7 @@ const PROFILE = {
   linkedin: "https://www.linkedin.com/in/prathmesh-j-493a5a238",
   github: "",                           // e.g. "https://github.com/your-handle" — hidden while empty
   resumeUrl: "",                        // e.g. "resume.pdf" (use an anonymised version) — hidden while empty
-  formEndpoint: "",                     // e.g. Formspree / Web3Forms URL. Empty → opens the visitor's email app
+  formEndpoint: "https://formsubmit.co/ajax/prajadhao007@gmail.com", // FormSubmit: no sign-up; confirm the activation email once. Empty → opens the visitor's email app
   bookingUrl: "",                       // e.g. "https://cal.com/your-handle/30min". Empty → "Book a call" opens the contact form
   workHoursIST: ["09:30", "22:30"],     // your working window in India time
   workDays: [1, 2, 3, 4, 5]             // 0 = Sunday … 6 = Saturday
@@ -963,12 +963,12 @@ $("#track").innerHTML=`<div style="display:flex">${run}</div><div style="display
 /* living background: neural-network field reacting to the cursor */
 const cv=$("#net"), ctx=cv.getContext("2d"), spot=$("#spot");
 let W=0,H=0,DPR=1,pts=[],mx=-9999,my=-9999,raf=0;
-const LINK=130, MLINK=180;
+const LINK=130, MLINK=180, SPD=RM?0.4:(matchMedia("(pointer:coarse)").matches?1.5:1);
 const build=()=>{DPR=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
   const n=Math.round(Math.min(95,Math.max(28,W*H/15000)));
   pts=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.32,vy:(Math.random()-.5)*.32,r:Math.random()*1.4+.6}))};
 const frame=()=>{ctx.clearRect(0,0,W,H);
-  for(const p of pts){p.x+=p.vx;p.y+=p.vy;if(p.x<-20)p.x=W+20;else if(p.x>W+20)p.x=-20;if(p.y<-20)p.y=H+20;else if(p.y>H+20)p.y=-20;
+  for(const p of pts){p.x+=p.vx*SPD;p.y+=p.vy*SPD;if(p.x<-20)p.x=W+20;else if(p.x>W+20)p.x=-20;if(p.y<-20)p.y=H+20;else if(p.y>H+20)p.y=-20;
     const dx=mx-p.x,dy=my-p.y,d=Math.hypot(dx,dy);if(d<MLINK&&d>1){p.x+=dx/d*.25;p.y+=dy/d*.25}}
   for(let i=0;i<pts.length;i++){const a=pts[i];
     for(let j=i+1;j<pts.length;j++){const b=pts[j],dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy;
@@ -977,9 +977,13 @@ const frame=()=>{ctx.clearRect(0,0,W,H);
     ctx.fillStyle="rgba(200,250,240,.55)";ctx.beginPath();ctx.arc(a.x,a.y,a.r,0,6.283);ctx.fill()}};
 const loop=()=>{frame();raf=requestAnimationFrame(loop)};
 build();
-if(RM){frame()}else{loop()}
-let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{build();if(RM)frame()},150)});
-document.addEventListener("visibilitychange",()=>{if(RM)return;if(document.hidden)cancelAnimationFrame(raf);else loop()});
+loop(); // runs on every device; slower (SPD) when Reduce Motion is on
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(innerWidth===W){H=innerHeight;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}else build()},150)});
+document.addEventListener("visibilitychange",()=>{cancelAnimationFrame(raf);if(!document.hidden)loop()});
+/* touch: the network follows your finger on phones and tablets */
+let tt2;const touchAt=e=>{const t=e.touches[0];if(!t)return;mx=t.clientX;my=t.clientY;clearTimeout(tt2)};
+addEventListener("touchstart",touchAt,{passive:true});addEventListener("touchmove",touchAt,{passive:true});
+addEventListener("touchend",()=>{tt2=setTimeout(()=>{mx=my=-9999},900)},{passive:true});
 if(matchMedia("(hover:hover)").matches){
   addEventListener("pointermove",e=>{mx=e.clientX;my=e.clientY;spot.style.opacity="1";spot.style.transform=`translate(${mx}px,${my}px)`},{passive:true});
   document.addEventListener("pointerleave",()=>{mx=my=-9999;spot.style.opacity="0"});
@@ -1054,8 +1058,10 @@ form.addEventListener("submit",async e=>{
   const d=Object.fromEntries(new FormData(form));delete d.website;
   if(PROFILE.formEndpoint){
     setBusy(true);
-    try{const r=await fetch(PROFILE.formEndpoint,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(d)});
-      if(!r.ok)throw new Error(r.status);
+    try{const payload={...d,_subject:`Portfolio enquiry: ${d.type} from ${d.name}`,_template:"table"};
+      const r=await fetch(PROFILE.formEndpoint,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload)});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||(j.success!==undefined&&String(j.success)!=="true"))throw new Error(j.message||r.status);
       fstatus.className="status-box ok";fstatus.textContent=`Thanks, ${d.name.split(" ")[0]} — your message was sent. I'll reply to ${d.email}.`;form.reset();cmsg.textContent="0 / 2000";$("#budgetField").classList.remove("show");$("#callField").classList.remove("show");
     }catch(err){fallback(d,true)}finally{setBusy(false)}
   }else fallback(d,false);
@@ -1065,7 +1071,7 @@ function fallback(d,failed){
   const body=`${d.message}\n\n—\n${d.name}\n${d.email}${d.company?"\n"+d.company:""}${d.budget?"\nBudget: "+d.budget:""}${d.calltime?"\nPreferred call time: "+d.calltime:""}`;
   const href=`mailto:${PROFILE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   fstatus.className="status-box ok";
-  fstatus.innerHTML=`<span>${failed?"The form service didn't respond, so ":""}Your message is ready. Send it from your email app to <b>${esc(PROFILE.email)}</b> — nothing has been sent yet.</span><span style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn btn-p" href="${esc(href)}">Open email app</a><button class="btn btn-g" type="button" id="cpmsg">Copy message</button></span>`;
+  fstatus.innerHTML=`<span>${failed?"The form service didn't respond, so your":"Your"} message is ready. Send it from your email app to <b>${esc(PROFILE.email)}</b> — nothing has been sent yet.</span><span style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn btn-p" href="${esc(href)}">Open email app</a><button class="btn btn-g" type="button" id="cpmsg">Copy message</button></span>`;
   $("#cpmsg").addEventListener("click",()=>copy(`To: ${PROFILE.email}\nSubject: ${subject}\n\n${body}`,"Message"));
 }
 }
